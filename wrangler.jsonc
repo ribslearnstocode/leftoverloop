@@ -1,0 +1,10 @@
+// Cloudflare Workers (static assets) deployment: `npm run build && npx wrangler deploy`
+// For Cloudflare Pages instead, use build command `npm run build` and output directory `out`.
+{
+  "name": "leftoverloop",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page"
+  }
+}

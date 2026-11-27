@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest-50: #eef6f0;
+  --color-forest-100: #d6eadb;
+  --color-forest-200: #aed5ba;
+  --color-forest-300: #7fba92;
+  --color-forest-400: #4f9a6b;
+  --color-forest-500: #2f7d4f;
+  --color-forest-600: #22653f;
+  --color-forest-700: #1d5134;
+  --color-forest-800: #19412b;
+  --color-forest-900: #133322;
+  --color-forest-950: #0a1d13;
+
+  --color-cream-50: #fffdf7;
+  --color-cream-100: #fbf7ec;
+  --color-cream-200: #f4ecd6;
+  --color-cream-300: #eadcb6;
+
+  --color-ink: #1c2a21;
+  --color-muted: #5f6f64;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  --shadow-card: 0 1px 2px rgb(19 51 34 / 0.05), 0 4px 16px -4px rgb(19 51 34 / 0.08);
+  --shadow-card-hover: 0 2px 4px rgb(19 51 34 / 0.06), 0 12px 28px -8px rgb(19 51 34 / 0.18);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-cream-100 text-ink font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-display tracking-tight;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-forest-500;
+  }
+}
+
+@utility container-page {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply btn bg-forest-700 text-white hover:bg-forest-800 active:scale-[0.98];
+}
+@utility btn-secondary {
+  @apply btn border border-forest-200 bg-white text-forest-800 hover:border-forest-300 hover:bg-forest-50;
+}
+@utility btn-ghost {
+  @apply btn text-forest-800 hover:bg-forest-50;
+}
+@utility btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-700;
+}
+@utility card {
+  @apply rounded-3xl bg-white shadow-card;
+}
+@utility input {
+  @apply w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition focus:border-forest-400 focus:ring-2 focus:ring-forest-200 focus:outline-none aria-[invalid=true]:border-red-400;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-forest-900;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold;
+}

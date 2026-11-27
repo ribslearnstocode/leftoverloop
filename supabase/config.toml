@@ -1,0 +1,15 @@
+# Minimal Supabase CLI config for LeftoverLoop.
+# Run `npx supabase link --project-ref <ref>` before deploying.
+project_id = "leftoverloop"
+
+# The meme functions are public (students don't log in). They are protected by
+# origin checks, rate limiting and signed tokens instead of a user JWT.
+[functions.daily-food-effect]
+verify_jwt = false
+
+[functions.share-daily-food-effect]
+verify_jwt = false
+
+[auth]
+# Admins are created manually; never allow public sign-ups.
+enable_signup = false
