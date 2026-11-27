@@ -63,7 +63,21 @@ Deno.serve(async (req) => {
   });
 
   if (!res.ok) {
-    console.error("Resend error", res.status, await res.text().catch(() => ""));
+    const detail = await res.text().catch(() => "");
+    console.error("Resend error", res.status, detail);
+    // Resend's sandbox sender can only deliver to the Resend account owner
+    // until a sending domain is verified.
+    if (res.status === 403 && /testing emails|verify a domain|own email address/i.test(detail)) {
+      return json(req, {
+        error: "Email sharing is in test mode and can't send to this address yet. Please use Download or Share instead.",
+      }, 503);
+    }
+    if (res.status === 422 && /to`? field|invalid.*(to|email)/i.test(detail)) {
+      return json(req, { error: "That email address was rejected. Please check it and try again." }, 400);
+    }
+    if (res.status === 429) {
+      return json(req, { error: "Too many emails are being sent right now. Please try again in a minute." }, 503);
+    }
     return json(req, { error: "We couldn't send the email. Please try again later." }, 502);
   }
   return json(req, { ok: true });
