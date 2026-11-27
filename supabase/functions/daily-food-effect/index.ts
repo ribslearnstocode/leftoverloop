@@ -15,7 +15,7 @@ result should be silly and good-natured, never hateful, sexual or demeaning
 about any group. Head-and-shoulders portrait, plain light background, no text,
 square image.`;
 
-const MODEL = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-2.5-flash-image";
+const MODEL = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-3.1-flash-image";
 
 type GeminiPart = {
   text?: string;

@@ -87,7 +87,7 @@ Both values are under Supabase **Project Settings → API**. Use the **anon / pu
 
 This feature needs two Edge Functions plus API keys:
 
-- **Gemini:** create an API key at [Google AI Studio](https://aistudio.google.com/apikey). Image generation uses `gemini-2.5-flash-image` by default. Override it with `GEMINI_IMAGE_MODEL` if Google releases a newer image model.
+- **Gemini:** create an API key at [Google AI Studio](https://aistudio.google.com/apikey). Image generation uses `gemini-3.1-flash-image` by default. Override it with `GEMINI_IMAGE_MODEL` if Google releases a newer image model.
 - **Email:** create a key at [Resend](https://resend.com) and verify a sending domain. `EMAIL_FROM` must use that domain.
 
 ```bash
