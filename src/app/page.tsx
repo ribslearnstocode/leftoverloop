@@ -113,7 +113,7 @@ export default function HomePage() {
               <Sparkles className="h-3.5 w-3.5" aria-hidden /> Just for fun
             </span>
             <h2 className="text-2xl font-semibold sm:text-3xl">What will happen if you eat our daily food?</h2>
-            <p className="max-w-xl text-cream-200/85">Upload a selfie and find out. Our AI shows you your post-mess-food face. Then share it with your friends.</p>
+            <p className="max-w-xl text-cream-200/85">Snap a live selfie or upload one and find out. Our AI shows you your post-mess-food Gigachad face. Then share it with your friends.</p>
           </div>
           <Link href="/daily-food-effect/" className="btn shrink-0 bg-cream-50 text-forest-900 hover:bg-white">
             Try it <ArrowRight className="h-4 w-4" aria-hidden />

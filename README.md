@@ -4,7 +4,7 @@
 
 LeftoverLoop is a campus food surplus platform for Ashoka University. The administrator lists leftover food from messes, cafés, outlets and events. Students browse it, see how much is left, where to pick it up and until when, and go and collect it before it's wasted.
 
-It also includes a just-for-fun page called **"What will happen if you eat our daily food?"**. Students upload a selfie, Google Gemini redraws it as a "chud" meme face, and they can download it, share it or email it to themselves.
+It also includes a just-for-fun page called **"What will happen if you eat our daily food?"**. Students take a live selfie with their camera (or upload a photo), Google Gemini transforms it into a realistic black-and-white Gigachad portrait, and they can download it, share it or email it to themselves.
 
 ---
 
@@ -88,6 +88,7 @@ Both values are under Supabase **Project Settings → API**. Use the **anon / pu
 This feature needs two Edge Functions plus API keys:
 
 - **Gemini:** create an API key at [Google AI Studio](https://aistudio.google.com/apikey). Image generation uses `gemini-3.1-flash-image` by default. Override it with `GEMINI_IMAGE_MODEL` if Google releases a newer image model.
+- **Style reference (optional):** set `CHAD_REFERENCE_IMAGE_URL` to a public JPEG, PNG or WebP URL. It's sent to Gemini as a style reference with each request. Without it, the prompt alone defines the style.
 - **Email:** create a key at [Resend](https://resend.com) and verify a sending domain. `EMAIL_FROM` must use that domain.
 
 ```bash

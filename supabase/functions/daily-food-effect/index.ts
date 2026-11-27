@@ -1,21 +1,62 @@
 // "What will happen if you eat our daily food?"
-// Receives a user's photo, asks Gemini to redraw it as a "chud" meme face and
-// returns the generated image. Photos are processed in memory only and are
-// never stored.
+// Receives a user's photo, asks Gemini to transform it into the Gigachad /
+// Chad meme aesthetic and returns the generated image. Photos are processed in
+// memory only and are never stored.
 import { corsHeaders, IMAGE_TYPES, json, MAX_IMAGE_BASE64, originAllowed, rateLimit, signImage } from "../_shared/util.ts";
 
-const PROMPT = `Redraw the person in this photo as a "chud" meme face — the crude,
-hand-drawn MS-Paint style Wojak "chud" cartoon: thick wobbly black outlines,
-flat pale colours, a big bald or thinning head, scruffy stubble/neckbeard,
-small tired beady eyes, a slack open-mouthed expression and a slightly
-lumpy face shape. Keep the person recognisable: keep their skin tone, hair
-colour, glasses, facial hair, clothing colours and accessories. The joke is
-"this is what happens after eating the campus mess food every day", so the
-result should be silly and good-natured, never hateful, sexual or demeaning
-about any group. Head-and-shoulders portrait, plain light background, no text,
-square image.`;
+const CHAD_TRAITS = `Preserve the original person's identity, facial features, hairstyle, expression, and recognizable characteristics, but exaggerate their appearance into the classic Chad archetype:
+
+- Extremely masculine, sharply defined facial structure
+- Strong, prominent jawline and square chin
+- Defined cheekbones and deep-set eyes
+- Broad, muscular neck and exaggerated shoulders
+- Subtle facial hair or thick beard if appropriate
+- Slicked-back hair with a clean, masculine appearance
+- Confident, slightly smug Chad expression with a subtle smile
+- Dramatic black-and-white photography
+- High contrast, deep shadows, realistic skin texture
+- Dark, minimal studio background
+- Cinematic lighting emphasizing facial structure and muscles
+- Classic 2020s Gigachad meme aesthetic
+
+Make the transformation look like a realistic photograph rather than a cartoon or illustration.
+
+Keep the original person's pose, camera angle, and composition as close to the source image as possible. The result should look like the person has been transformed into the legendary Chad meme character.
+
+Do not add text, watermarks, or meme captions.`;
+
+const PROMPT_WITH_REFERENCE = `Transform the person in the FIRST image (the uploaded photo) into the iconic Gigachad / Chad meme aesthetic, using the SECOND image as the exact style reference. Do not copy the identity of the person in the reference image — only its style.
+
+${CHAD_TRAITS}`;
+
+const PROMPT_NO_REFERENCE = `Transform the person in the uploaded image into the iconic Gigachad / Chad meme aesthetic.
+
+${CHAD_TRAITS}`;
 
 const MODEL = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-3.1-flash-image";
+
+// Optional: public URL of a style reference image (JPEG/PNG/WebP, < 4 MB).
+const REFERENCE_URL = Deno.env.get("CHAD_REFERENCE_IMAGE_URL") ?? "";
+let referenceCache: { data: string; mimeType: string } | null = null;
+
+async function loadReference(): Promise<{ data: string; mimeType: string } | null> {
+  if (!REFERENCE_URL) return null;
+  if (referenceCache) return referenceCache;
+  try {
+    const r = await fetch(REFERENCE_URL);
+    const mimeType = (r.headers.get("content-type") ?? "").split(";")[0].trim();
+    if (!r.ok || !IMAGE_TYPES.includes(mimeType)) throw new Error(`HTTP ${r.status} ${mimeType}`);
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length > 4 * 1024 * 1024) throw new Error("reference image too large");
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    referenceCache = { data: btoa(bin), mimeType };
+    return referenceCache;
+  } catch (e) {
+    console.warn("Reference image unavailable, continuing without it:", e);
+    return null;
+  }
+}
 
 type GeminiPart = {
   text?: string;
@@ -57,11 +98,20 @@ Deno.serve(async (req) => {
     return json(req, { error: "Service temporarily unavailable." }, 503);
   }
 
+  const reference = await loadReference();
+  const requestParts: unknown[] = reference
+    ? [
+        { text: PROMPT_WITH_REFERENCE },
+        { inline_data: { mime_type: mimeType, data: image } },
+        { inline_data: { mime_type: reference.mimeType, data: reference.data } },
+      ]
+    : [{ text: PROMPT_NO_REFERENCE }, { inline_data: { mime_type: mimeType, data: image } }];
+
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: PROMPT }, { inline_data: { mime_type: mimeType, data: image } }] }],
+      contents: [{ role: "user", parts: requestParts }],
       generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
     }),
   });

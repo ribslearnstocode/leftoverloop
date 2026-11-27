@@ -5,20 +5,30 @@ import { Camera, Download, Loader2, Mail, RotateCcw, Share2, ShieldCheck, Sparkl
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import { IMAGE_TYPES } from "@/lib/validation";
 import { NotConfigured } from "./States";
+import { CameraCapture } from "./CameraCapture";
 
 type Result = { image: string; mimeType: string; token: string };
 
+type Photo = { base64: string; dataUrl: string };
+
 /** Resizes to ≤1024px and re-encodes as JPEG (also strips EXIF/GPS metadata). */
-async function prepareImage(file: File): Promise<{ base64: string; dataUrl: string }> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+function encodePhoto(source: CanvasImageSource, width: number, height: number): Photo {
+  const scale = Math.min(1, 1024 / Math.max(width, height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.getContext("2d")!.drawImage(source, 0, 0, canvas.width, canvas.height);
   const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
   return { dataUrl, base64: dataUrl.split(",")[1] };
+}
+
+async function prepareFile(file: File): Promise<Photo> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    return encodePhoto(bitmap, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
 }
 
 async function invokeError(error: unknown): Promise<string> {
@@ -37,7 +47,8 @@ async function invokeError(error: unknown): Promise<string> {
 }
 
 export function DailyFoodEffect() {
-  const [original, setOriginal] = useState<{ base64: string; dataUrl: string } | null>(null);
+  const [original, setOriginal] = useState<Photo | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +75,8 @@ export function DailyFoodEffect() {
     if (!IMAGE_TYPES.includes(file.type) && !/heic|heif/i.test(file.type)) return setError("Please choose a JPEG, PNG or WebP photo.");
     if (file.size > 15 * 1024 * 1024) return setError("That photo is over 15 MB. Please choose a smaller one.");
     try {
-      setOriginal(await prepareImage(file));
+      setOriginal(await prepareFile(file));
+      setCameraOpen(false);
     } catch {
       setError("We couldn't read that image. Try a JPEG or PNG photo.");
     }
@@ -122,25 +134,43 @@ export function DailyFoodEffect() {
       {/* Upload */}
       <div className="card space-y-5 p-6">
         <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-forest-900">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-forest-700 text-xs text-white">1</span> Upload your photo
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-forest-700 text-xs text-white">1</span> Take or upload your photo
         </h2>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-forest-200 bg-cream-50 transition hover:border-forest-400"
-        >
-          {original ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={original.dataUrl} alt="Your uploaded photo" className="h-full w-full object-cover" />
-          ) : (
-            <span className="flex flex-col items-center gap-2 p-6 text-muted">
-              <Camera className="h-10 w-10 text-forest-400" aria-hidden />
-              <span className="font-semibold text-forest-800">Tap to take or choose a selfie</span>
-              <span className="text-xs">A clear, front-facing photo works best</span>
-            </span>
-          )}
-        </button>
-        <input ref={fileRef} type="file" accept="image/*" capture="user" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Upload a photo" />
+        {cameraOpen ? (
+          <CameraCapture
+            onCapture={(canvas) => {
+              setOriginal(encodePhoto(canvas, canvas.width, canvas.height));
+              setCameraOpen(false);
+              setResult(null);
+              setError(null);
+            }}
+            onClose={() => setCameraOpen(false)}
+          />
+        ) : (
+          <>
+            <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-forest-200 bg-cream-50">
+              {original ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={original.dataUrl} alt="Your photo" className="h-full w-full object-cover" />
+              ) : (
+                <span className="flex flex-col items-center gap-2 p-6 text-center text-muted">
+                  <Camera className="h-10 w-10 text-forest-400" aria-hidden />
+                  <span className="font-semibold text-forest-800">Take a live selfie or upload a photo</span>
+                  <span className="text-xs">A clear, front-facing, well-lit photo works best</span>
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-secondary" onClick={() => setCameraOpen(true)} disabled={busy}>
+                <Camera className="h-4 w-4" aria-hidden /> {original ? "Retake" : "Take a live photo"}
+              </button>
+              <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()} disabled={busy}>
+                <Upload className="h-4 w-4" aria-hidden /> {original ? "Upload another" : "Upload a photo"}
+              </button>
+            </div>
+          </>
+        )}
+        <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Upload a photo" />
 
         <label className="flex cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-forest-700" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -152,17 +182,10 @@ export function DailyFoodEffect() {
 
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-primary flex-1 !py-3" onClick={transform} disabled={!original || busy}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />}
-            {busy ? "Digesting the mess food…" : "Show me my future face"}
-          </button>
-          {original && (
-            <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()} disabled={busy}>
-              <Upload className="h-4 w-4" aria-hidden /> Change
-            </button>
-          )}
-        </div>
+        <button type="button" className="btn-primary w-full !py-3" onClick={transform} disabled={!original || busy || cameraOpen}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />}
+          {busy ? "Digesting the mess food…" : "Show me my future face"}
+        </button>
 
         <p className="flex items-start gap-2 text-xs text-muted">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest-500" aria-hidden />
@@ -178,11 +201,11 @@ export function DailyFoodEffect() {
         <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-forest-50">
           {resultUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={resultUrl} alt="Your photo transformed into a chud meme face" className="h-full w-full object-cover" />
+            <img src={resultUrl} alt="Your photo transformed into a Gigachad meme portrait" className="h-full w-full object-cover" />
           ) : busy ? (
             <span className="flex flex-col items-center gap-3 text-forest-700" role="status">
               <Loader2 className="h-10 w-10 animate-spin" aria-hidden />
-              <span className="text-sm font-medium">Eating dal for 30 days straight…</span>
+              <span className="text-sm font-medium">Eating dal and lifting for 30 days straight…</span>
             </span>
           ) : (
             <span className="p-6 text-center text-sm text-muted">Your transformed photo will appear here.</span>
