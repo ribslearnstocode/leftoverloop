@@ -4,34 +4,59 @@
 // memory only and are never stored.
 import { corsHeaders, IMAGE_TYPES, json, MAX_IMAGE_BASE64, originAllowed, rateLimit, signImage } from "../_shared/util.ts";
 
-const CHAD_TRAITS = `Preserve the original person's identity, facial features, hairstyle, expression, and recognizable characteristics, but exaggerate their appearance into the classic Chad archetype:
+export type Gender = "male" | "female";
 
-- Extremely masculine, sharply defined facial structure
+const SHARED_STYLE = `- Dramatic black-and-white (monochrome grayscale) portrait photography
+- High contrast, deep shadows, glossy realistic skin texture with visible pores
+- Dark charcoal-gray studio background with a subtle gradient, no props
+- Single strong key light from the upper side, creating sharp highlights on cheekbones, jaw, neck, and shoulders
+- Head slightly tilted and turned, chin lifted, looking off-camera with a confident, proud gaze
+- Looks like a real photograph, not a cartoon, illustration, or 3D render`;
+
+const MALE_TRAITS = `Preserve the original person's identity, facial features, hair color, and recognizable characteristics, but exaggerate their appearance into the classic Gigachad archetype:
+
+- Extremely masculine, sharply chiseled facial structure
 - Strong, prominent jawline and square chin
-- Defined cheekbones and deep-set eyes
-- Broad, muscular neck and exaggerated shoulders
-- Subtle facial hair or thick beard if appropriate
-- Slicked-back hair with a clean, masculine appearance
-- Confident, slightly smug Chad expression with a subtle smile
-- Dramatic black-and-white photography
-- High contrast, deep shadows, realistic skin texture
-- Dark, minimal studio background
-- Cinematic lighting emphasizing facial structure and muscles
-- Classic 2020s Gigachad meme aesthetic
+- High, defined cheekbones and a heavy brow with deep-set eyes
+- Thick, muscular neck, visible traps, broad and exaggerated shoulders
+- Slicked-back, neatly styled hair
+- Full, well-groomed thick beard (or sharp stubble if the person has little facial hair)
+- Confident, slightly smug side-smile showing teeth
+${SHARED_STYLE}`;
 
-Make the transformation look like a realistic photograph rather than a cartoon or illustration.
+const FEMALE_TRAITS = `Preserve the original person's identity, facial features, hair color, and recognizable characteristics, but exaggerate their appearance into the "Female Chad" (Gigachad-style) archetype:
 
-Keep the original person's pose, camera angle, and composition as close to the source image as possible. The result should look like the person has been transformed into the legendary Chad meme character.
+- Sharply defined, symmetrical facial structure that stays clearly feminine
+- Strong, angular jawline and defined chin
+- High, sculpted cheekbones and bright, confident eyes with natural lashes
+- Long, toned neck with visible tendons, defined collarbones, athletic traps, and strong, broad shoulders
+- Hair pulled back into a sleek, slicked-back ponytail
+- Wide, genuine, radiant smile showing teeth, confident and self-assured
+- Fit, athletic, toned physique
+- No beard or masculine facial hair
+${SHARED_STYLE}`;
 
-Do not add text, watermarks, or meme captions.`;
+const COMMON_RULES = `Keep the original person's pose, camera angle, composition, and clothing as close to the source image as possible. The result should look like this exact person has been transformed into the legendary Chad meme character.
 
-const PROMPT_WITH_REFERENCE = `Transform the person in the FIRST image (the uploaded photo) into the iconic Gigachad / Chad meme aesthetic, using the SECOND image as the exact style reference. Do not copy the identity of the person in the reference image — only its style.
+Do not add text, watermarks, logos, or meme captions.`;
 
-${CHAD_TRAITS}`;
+const TRAITS: Record<Gender, string> = {
+  male: MALE_TRAITS,
+  female: FEMALE_TRAITS,
+};
 
-const PROMPT_NO_REFERENCE = `Transform the person in the uploaded image into the iconic Gigachad / Chad meme aesthetic.
+const LABEL: Record<Gender, string> = {
+  male: "Gigachad / Chad",
+  female: "Female Chad (Gigachad-style)",
+};
 
-${CHAD_TRAITS}`;
+export function buildPrompt(gender: Gender, hasReference: boolean): string {
+  const intro = hasReference
+    ? `Transform the person in the FIRST image (the uploaded photo) into the iconic ${LABEL[gender]} meme aesthetic, using the SECOND image as the exact style reference for lighting, tone, contrast, and rendering. Do NOT copy the identity, face, or hair of the person in the reference image. Use only its style.`
+    : `Transform the person in the uploaded image into the iconic ${LABEL[gender]} meme aesthetic.`;
+
+  return `${intro}\n\n${TRAITS[gender]}\n\n${COMMON_RULES}`;
+}
 
 const MODEL = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-3.1-flash-image";
 
@@ -63,6 +88,32 @@ type GeminiPart = {
   inlineData?: { mimeType: string; data: string };
   inline_data?: { mime_type: string; data: string };
 };
+
+async function detectGender(image: string, mimeType: string, apiKey: string): Promise<Gender> {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [
+          { text: "Does the person in this image appear male or female? Reply with exactly one word: male or female." },
+          { inline_data: { mime_type: mimeType, data: image } },
+        ] }],
+        generationConfig: { responseModalities: ["TEXT"] },
+      }),
+    });
+    if (!res.ok) return "male";
+    const data = await res.json();
+    const reply = (data?.candidates?.[0]?.content?.parts ?? [])
+      .map((part: GeminiPart) => part.text ?? "")
+      .join("")
+      .trim()
+      .toLowerCase();
+    return reply === "male" || reply === "female" ? reply : "male";
+  } catch {
+    return "male";
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
@@ -99,13 +150,14 @@ Deno.serve(async (req) => {
   }
 
   const reference = await loadReference();
+  const gender = await detectGender(image, mimeType, apiKey);
   const requestParts: unknown[] = reference
     ? [
-        { text: PROMPT_WITH_REFERENCE },
+        { text: buildPrompt(gender, true) },
         { inline_data: { mime_type: mimeType, data: image } },
         { inline_data: { mime_type: reference.mimeType, data: reference.data } },
       ]
-    : [{ text: PROMPT_NO_REFERENCE }, { inline_data: { mime_type: mimeType, data: image } }];
+    : [{ text: buildPrompt(gender, false) }, { inline_data: { mime_type: mimeType, data: image } }];
 
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
