@@ -8,6 +8,7 @@ import { NotConfigured } from "./States";
 import { CameraCapture } from "./CameraCapture";
 
 type Result = { image: string; mimeType: string; token: string };
+type Gender = "male" | "female";
 
 type Photo = { base64: string; dataUrl: string };
 
@@ -50,6 +51,8 @@ export function DailyFoodEffect() {
   const [original, setOriginal] = useState<Photo | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [genderChoice, setGenderChoice] = useState<Gender | null>(null);
+  const [needsGenderChoice, setNeedsGenderChoice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -71,6 +74,8 @@ export function DailyFoodEffect() {
   async function onFile(file: File | undefined) {
     setError(null);
     setResult(null);
+    setGenderChoice(null);
+    setNeedsGenderChoice(false);
     if (!file) return;
     if (!IMAGE_TYPES.includes(file.type) && !/heic|heif/i.test(file.type)) return setError("Please choose a JPEG, PNG or WebP photo.");
     if (file.size > 15 * 1024 * 1024) return setError("That photo is over 15 MB. Please choose a smaller one.");
@@ -89,10 +94,30 @@ export function DailyFoodEffect() {
     setError(null);
     setEmailState({});
     const { data, error } = await getSupabase().functions.invoke("daily-food-effect", {
-      body: { image: original.base64, mimeType: "image/jpeg", consent: true },
+      body: { image: original.base64, mimeType: "image/jpeg", consent: true, ...(genderChoice ? { gender: genderChoice } : {}) },
     });
     setBusy(false);
-    if (error) return setError(await invokeError(error));
+    if (error) {
+      const context = (error as { context?: Response }).context;
+      if (context && typeof context.json === "function") {
+        try {
+          const body = await context.json();
+          if (body?.gender_required) {
+            setNeedsGenderChoice(true);
+            setError(body.error as string);
+            return;
+          }
+          if (typeof body?.error === "string") {
+            setError(body.error);
+            return;
+          }
+        } catch {
+          /* show the regular function error */
+        }
+      }
+      return setError(await invokeError(error));
+    }
+    setNeedsGenderChoice(false);
     if (!data?.image) return setError("The AI didn't return an image. Please try again.");
     setResult(data as Result);
   }
@@ -113,7 +138,7 @@ export function DailyFoodEffect() {
     try {
       const blob = await (await fetch(resultUrl)).blob();
       const file = new File([blob], `daily-food-effect.${result.mimeType.split("/")[1]}`, { type: result.mimeType });
-      const payload: ShareData = { title: "What happens if you eat our daily food?", text: "This is me after the campus mess 😅 #LeftoverLoop" };
+      const payload: ShareData = { title: "My chiseled-hero portrait", text: "My chiseled-hero portrait from LeftoverLoop" };
       if (navigator.canShare?.({ files: [file] })) payload.files = [file];
       await navigator.share(payload);
     } catch {
@@ -125,6 +150,8 @@ export function DailyFoodEffect() {
     setOriginal(null);
     setResult(null);
     setError(null);
+    setGenderChoice(null);
+    setNeedsGenderChoice(false);
     setEmailState({});
     setEmail("");
   };
@@ -143,6 +170,8 @@ export function DailyFoodEffect() {
               setCameraOpen(false);
               setResult(null);
               setError(null);
+              setGenderChoice(null);
+              setNeedsGenderChoice(false);
             }}
             onClose={() => setCameraOpen(false)}
           />
@@ -176,32 +205,44 @@ export function DailyFoodEffect() {
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-forest-700" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span className="text-muted">
             This is a photo of <strong className="text-ink">me</strong> (or I have the person&apos;s permission), and I&apos;m happy for it to be sent to Google Gemini to make
-            the meme.
+            the portrait.
           </span>
         </label>
 
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-        <button type="button" className="btn-primary w-full !py-3" onClick={transform} disabled={!original || busy || cameraOpen}>
+        {needsGenderChoice && (
+          <fieldset className="space-y-2 rounded-xl border border-forest-200 p-3">
+            <legend className="px-1 text-sm font-semibold text-forest-900">Which portrait style should I use?</legend>
+            {(["male", "female"] as const).map((gender) => (
+              <label key={gender} className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+                <input type="radio" name="portrait-style" value={gender} checked={genderChoice === gender} onChange={() => setGenderChoice(gender)} className="accent-forest-700" />
+                {gender === "male" ? "Male style" : "Female style"}
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <button type="button" className="btn-primary w-full !py-3" onClick={transform} disabled={!original || busy || cameraOpen || (needsGenderChoice && !genderChoice)}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="h-4 w-4" aria-hidden />}
-          {busy ? "Digesting the mess food…" : "Show me my future face"}
+          {busy ? "Creating your portrait…" : "Create my portrait"}
         </button>
 
         <p className="flex items-start gap-2 text-xs text-muted">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest-500" aria-hidden />
-          Your photo is resized in your browser (location data removed), processed once by the AI, and never stored by LeftoverLoop.
+          Your photo is resized in your browser (location data removed), analyzed and transformed by AI, and never stored by LeftoverLoop.
         </p>
       </div>
 
       {/* Result */}
       <div className="card space-y-5 p-6">
         <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-forest-900">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-forest-700 text-xs text-white">2</span> Your daily-food face
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-forest-700 text-xs text-white">2</span> Your portrait
         </h2>
         <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-forest-50">
           {resultUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={resultUrl} alt="Your photo transformed into a Gigachad meme portrait" className="h-full w-full object-cover" />
+            <img src={resultUrl} alt="Your photo transformed into a chiseled-hero portrait" className="h-full w-full object-cover" />
           ) : busy ? (
             <span className="flex flex-col items-center gap-3 text-forest-700" role="status">
               <Loader2 className="h-10 w-10 animate-spin" aria-hidden />

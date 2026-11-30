@@ -1,44 +1,34 @@
 // "What will happen if you eat our daily food?"
-// Receives a user's photo, asks Gemini to transform it into the Gigachad /
-// Chad meme aesthetic and returns the generated image. Photos are processed in
+// Receives a user's photo, asks Gemini to transform it into a chiseled-hero
+// portrait and returns the generated image. Photos are processed in
 // memory only and are never stored.
 import { corsHeaders, IMAGE_TYPES, json, MAX_IMAGE_BASE64, originAllowed, rateLimit, signImage } from "../_shared/util.ts";
 
 export type Gender = "male" | "female";
 
-const SHARED_STYLE = `- Dramatic black-and-white (monochrome grayscale) portrait photography
-- High contrast, deep shadows, glossy realistic skin texture with visible pores
-- Dark charcoal-gray studio background with a subtle gradient, no props
-- Single strong key light from the upper side, creating sharp highlights on cheekbones, jaw, neck, and shoulders
-- Head slightly tilted and turned, chin lifted, looking off-camera with a confident, proud gaze
-- Looks like a real photograph, not a cartoon, illustration, or 3D render`;
+const MALE_TRAITS = `Create a dramatic black-and-white "chiseled hero" portrait while keeping the person exactly recognizable as the same person. Preserve their face shape, eyes, nose, hairline, distinctive features, and relative skin-tone values in grayscale. Do not turn them into a different person.
 
-const MALE_TRAITS = `Preserve the original person's identity, facial features, hair color, and recognizable characteristics, but exaggerate their appearance into the classic Gigachad archetype:
+- Monochrome, high-contrast, painterly-photoreal digital art look with fine sharpening and visible brush-like texture
+- Head turned three-quarters, chin slightly raised, looking off-camera with a confident, warm, wide smile showing teeth and squinting "smiling eyes"
+- Strong, sculpted jawline and cheekbones; thick, well-groomed full beard (enhance or add one if they have little facial hair)
+- Hair slicked back neatly
+- Thick, muscular neck and broad, defined shoulders and upper chest, shown shirtless from the upper chest up
+- Hard single key light from the upper left, deep shadows on the right side of the face and neck, strong rim highlights on cheekbones, nose and brow
+- Plain dark-gray gradient studio background
+- Vertical portrait framing, roughly 3:4`;
 
-- Extremely masculine, sharply chiseled facial structure
-- Strong, prominent jawline and square chin
-- High, defined cheekbones and a heavy brow with deep-set eyes
-- Thick, muscular neck, visible traps, broad and exaggerated shoulders
-- Slicked-back, neatly styled hair
-- Full, well-groomed thick beard (or sharp stubble if the person has little facial hair)
-- Confident, slightly smug side-smile showing teeth
-${SHARED_STYLE}`;
+const FEMALE_TRAITS = `Create a dramatic black-and-white "chiseled hero" portrait while keeping the person exactly recognizable as the same person. Preserve their face shape, eyes, nose, hairline, distinctive features, and relative skin-tone values in grayscale. Do not turn them into a different person.
 
-const FEMALE_TRAITS = `Preserve the original person's identity, facial features, hair color, and recognizable characteristics, but exaggerate their appearance into the "Female Chad" (Gigachad-style) archetype:
+- Monochrome, high-contrast, glossy photoreal studio portrait
+- Head turned three-quarters and tilted upward, gazing off-camera with a big, joyful, natural smile showing teeth and slightly closed eyes
+- Defined cheekbones and jawline, smooth glowing skin with soft sheen, subtle lashes and a small stud earring
+- Hair pulled back into a sleek high ponytail flowing over one shoulder
+- Toned, athletic neck, collarbones and shoulders, wearing a thin-strap athletic tank top
+- Strong key light from the left side, deep falloff into shadow on the far side, bright specular highlights on cheek, nose, lips and collarbones
+- Plain medium-gray studio background
+- Portrait framing, roughly 9:10, from the upper chest up`;
 
-- Sharply defined, symmetrical facial structure that stays clearly feminine
-- Strong, angular jawline and defined chin
-- High, sculpted cheekbones and bright, confident eyes with natural lashes
-- Long, toned neck with visible tendons, defined collarbones, athletic traps, and strong, broad shoulders
-- Hair pulled back into a sleek, slicked-back ponytail
-- Wide, genuine, radiant smile showing teeth, confident and self-assured
-- Fit, athletic, toned physique
-- No beard or masculine facial hair
-${SHARED_STYLE}`;
-
-const COMMON_RULES = `Keep the original person's pose, camera angle, composition, and clothing as close to the source image as possible. The result should look like this exact person has been transformed into the legendary Chad meme character.
-
-Do not add text, watermarks, logos, or meme captions.`;
+const COMMON_RULES = `For the requested style, transform the primary person in the uploaded photo. Keep it tasteful and non-explicit. Output only the final image, with no text, watermark, or border.`;
 
 const TRAITS: Record<Gender, string> = {
   male: MALE_TRAITS,
@@ -46,14 +36,14 @@ const TRAITS: Record<Gender, string> = {
 };
 
 const LABEL: Record<Gender, string> = {
-  male: "Gigachad / Chad",
-  female: "Female Chad (Gigachad-style)",
+  male: "male chiseled-hero",
+  female: "female chiseled-hero",
 };
 
 export function buildPrompt(gender: Gender, hasReference: boolean): string {
   const intro = hasReference
-    ? `Transform the person in the FIRST image (the uploaded photo) into the iconic ${LABEL[gender]} meme aesthetic, using the SECOND image as the exact style reference for lighting, tone, contrast, and rendering. Do NOT copy the identity, face, or hair of the person in the reference image. Use only its style.`
-    : `Transform the person in the uploaded image into the iconic ${LABEL[gender]} meme aesthetic.`;
+    ? `Transform the primary person in the FIRST image (the uploaded photo) into a ${LABEL[gender]} portrait, using the SECOND image only as a style reference for lighting, tone, contrast, and rendering. Do not copy the identity, face, or hair of the person in the reference image.`
+    : `Transform the primary person in the uploaded image into a ${LABEL[gender]} portrait.`;
 
   return `${intro}\n\n${TRAITS[gender]}\n\n${COMMON_RULES}`;
 }
@@ -89,29 +79,29 @@ type GeminiPart = {
   inline_data?: { mime_type: string; data: string };
 };
 
-async function detectGender(image: string, mimeType: string, apiKey: string): Promise<Gender> {
+async function detectGender(image: string, mimeType: string, apiKey: string): Promise<Gender | null> {
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [
-          { text: "Does the person in this image appear male or female? Reply with exactly one word: male or female." },
+          { text: "Does the primary person in this image clearly fit the male or female portrait style? If the image contains more than one person, or you cannot confidently tell which style fits, reply with exactly: ask. Otherwise reply with exactly one word: male or female." },
           { inline_data: { mime_type: mimeType, data: image } },
         ] }],
         generationConfig: { responseModalities: ["TEXT"] },
       }),
     });
-    if (!res.ok) return "male";
+    if (!res.ok) return null;
     const data = await res.json();
     const reply = (data?.candidates?.[0]?.content?.parts ?? [])
       .map((part: GeminiPart) => part.text ?? "")
       .join("")
       .trim()
       .toLowerCase();
-    return reply === "male" || reply === "female" ? reply : "male";
+    return reply === "male" || reply === "female" ? reply : null;
   } catch {
-    return "male";
+    return null;
   }
 }
 
@@ -123,14 +113,17 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json(req, { error: "This feature is not configured yet." }, 503);
 
-  let body: { image?: unknown; mimeType?: unknown; consent?: unknown };
+  let body: { image?: unknown; mimeType?: unknown; consent?: unknown; gender?: unknown };
   try {
     body = await req.json();
   } catch {
     return json(req, { error: "Invalid request body" }, 400);
   }
 
-  const { image, mimeType, consent } = body;
+  const { image, mimeType, consent, gender: requestedGender } = body;
+  if (requestedGender !== undefined && requestedGender !== "male" && requestedGender !== "female") {
+    return json(req, { error: "Choose a male or female portrait style." }, 400);
+  }
   if (consent !== true) return json(req, { error: "Please confirm you have the right to use this photo." }, 400);
   if (typeof image !== "string" || !/^[A-Za-z0-9+/=]+$/.test(image) || image.length < 1000) {
     return json(req, { error: "Please upload a valid photo." }, 400);
@@ -150,7 +143,13 @@ Deno.serve(async (req) => {
   }
 
   const reference = await loadReference();
-  const gender = await detectGender(image, mimeType, apiKey);
+  const gender = (requestedGender as Gender | undefined) ?? await detectGender(image, mimeType, apiKey);
+  if (!gender) {
+    return json(req, {
+      error: "I couldn't confidently choose a style, or the photo may show more than one person. Which style should I use?",
+      gender_required: true,
+    }, 422);
+  }
   const requestParts: unknown[] = reference
     ? [
         { text: buildPrompt(gender, true) },
