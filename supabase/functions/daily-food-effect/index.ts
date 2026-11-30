@@ -6,29 +6,23 @@ import { corsHeaders, IMAGE_TYPES, json, MAX_IMAGE_BASE64, originAllowed, rateLi
 
 export type Gender = "male" | "female";
 
-const MALE_TRAITS = `Create a dramatic black-and-white "chiseled hero" portrait while keeping the person exactly recognizable as the same person. Preserve their face shape, eyes, nose, hairline, distinctive features, and relative skin-tone values in grayscale. Do not turn them into a different person.
+const MALE_TRAITS = `Apply a clear, recognizable classic male Gigachad / Chad filter to the uploaded photo itself:
 
-- Monochrome, high-contrast, painterly-photoreal digital art look with fine sharpening and visible brush-like texture
-- Head turned three-quarters, chin slightly raised, looking off-camera with a confident, warm, wide smile showing teeth and squinting "smiling eyes"
-- Strong, sculpted jawline and cheekbones; thick, well-groomed full beard (enhance or add one if they have little facial hair)
-- Hair slicked back neatly
-- Thick, muscular neck and broad, defined shoulders and upper chest, shown shirtless from the upper chest up
-- Hard single key light from the upper left, deep shadows on the right side of the face and neck, strong rim highlights on cheekbones, nose and brow
-- Plain dark-gray gradient studio background
-- Vertical portrait framing, roughly 3:4`;
+- Keep this exact photo as the base. This is an image edit, not a new portrait. Do not return the original unchanged; make the Chad-style transformation visibly clear.
+- Preserve this person's identity and recognizable face: keep the same face shape, eyes, nose, hairline, distinctive features, and natural skin-tone values as grayscale luminance. Do not replace or redesign the face.
+- Add the classic Chad look with a more sculpted jaw and cheekbones, a fuller well-groomed beard (enhance existing facial hair or add a natural-looking beard if needed), neatly swept-back hair that retains the person's hairline, and a stronger, athletic neck and shoulders where visible.
+- Apply dramatic black-and-white high contrast, crisp detail, realistic skin texture, and directional studio-style highlights and shadows.
+- Keep the person's original expression, gaze, head position, pose, camera angle, crop, aspect ratio, clothing, background, and all other people or objects unchanged.`;
 
-const FEMALE_TRAITS = `Create a dramatic black-and-white "chiseled hero" portrait while keeping the person exactly recognizable as the same person. Preserve their face shape, eyes, nose, hairline, distinctive features, and relative skin-tone values in grayscale. Do not turn them into a different person.
+const FEMALE_TRAITS = `Apply a clear, recognizable female Chad / Gigachad-style filter to the uploaded photo itself:
 
-- Monochrome, high-contrast, glossy photoreal studio portrait
-- Head turned three-quarters and tilted upward, gazing off-camera with a big, joyful, natural smile showing teeth and slightly closed eyes
-- Defined cheekbones and jawline, smooth glowing skin with soft sheen, subtle lashes and a small stud earring
-- Hair pulled back into a sleek high ponytail flowing over one shoulder
-- Toned, athletic neck, collarbones and shoulders, wearing a thin-strap athletic tank top
-- Strong key light from the left side, deep falloff into shadow on the far side, bright specular highlights on cheek, nose, lips and collarbones
-- Plain medium-gray studio background
-- Portrait framing, roughly 9:10, from the upper chest up`;
+- Keep this exact photo as the base. This is an image edit, not a new portrait. Do not return the original unchanged; make the Chad-style transformation visibly clear.
+- Preserve this person's identity and recognizable face: keep the same face shape, eyes, nose, hairline, distinctive features, and natural skin-tone values as grayscale luminance. Do not replace or redesign the face.
+- Add a confident, athletic female-Chad look with more defined cheekbones and jawline while keeping the face clearly feminine, polished natural lashes, and a healthy skin sheen. Keep the original hair color, hairline, hairstyle, and length; refine the styling only subtly. Do not add facial hair.
+- Apply dramatic black-and-white high contrast, crisp glossy detail, and directional studio-style highlights and shadows.
+- Keep the person's original expression, gaze, head position, pose, camera angle, crop, aspect ratio, clothing, background, and all other people or objects unchanged.`;
 
-const COMMON_RULES = `For the requested style, transform the primary person in the uploaded photo. Keep it tasteful and non-explicit. Output only the final image, with no text, watermark, or border.`;
+const COMMON_RULES = `Only apply the requested gender-appropriate Chad filter to the primary person in the uploaded photo; preserve the rest of the original photo. Keep the result tasteful and non-explicit. Return only the edited image, with no text, watermark, or border.`;
 
 const TRAITS: Record<Gender, string> = {
   male: MALE_TRAITS,
@@ -36,14 +30,14 @@ const TRAITS: Record<Gender, string> = {
 };
 
 const LABEL: Record<Gender, string> = {
-  male: "male chiseled-hero",
-  female: "female chiseled-hero",
+  male: "male Gigachad / Chad filter",
+  female: "female Chad / Gigachad-style filter",
 };
 
 export function buildPrompt(gender: Gender, hasReference: boolean): string {
   const intro = hasReference
-    ? `Transform the primary person in the FIRST image (the uploaded photo) into a ${LABEL[gender]} portrait, using the SECOND image only as a style reference for lighting, tone, contrast, and rendering. Do not copy the identity, face, or hair of the person in the reference image.`
-    : `Transform the primary person in the uploaded image into a ${LABEL[gender]} portrait.`;
+    ? `Edit the FIRST image (the uploaded photo) itself and apply a ${LABEL[gender]}. Preserve the source photo as the base and keep its composition. The SECOND image is only a style reference for lighting, tone, contrast, and rendering; do not copy that person's identity, face, or hair.`
+    : `Edit the uploaded image itself and apply a ${LABEL[gender]}. Preserve the source photo as the base and keep its composition.`;
 
   return `${intro}\n\n${TRAITS[gender]}\n\n${COMMON_RULES}`;
 }
