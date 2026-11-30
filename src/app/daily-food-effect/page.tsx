@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { DailyFoodEffect } from "@/components/DailyFoodEffect";
 
 export const metadata: Metadata = {
-  title: "Chiseled Hero Portrait · LeftoverLoop",
+  title: "Chiseled Hero Portrait",
   description: "Transform a photo into a dramatic monochrome chiseled-hero portrait while preserving the person's identity.",
 };
 
